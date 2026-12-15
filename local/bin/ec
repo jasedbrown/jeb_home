@@ -4,6 +4,7 @@
 #   ec [emacsclient args] [files]   open in this project's daemon
 #   ec -l                           list running daemons
 #   ec -k [name]                    stop a daemon (default: this project's)
+#   ec -h                           show this help
 #
 # Also used as $EDITOR/$VISUAL, so `git commit` etc. open in the repo's daemon
 # (finish the buffer with `C-x #`).
@@ -117,6 +118,11 @@ project() {
 }
 
 case ${1-} in
+    -h|--help)
+        # print the usage block at the top of this file
+        sed -n '2,/^# ---/{/^# ---/d;s/^# \{0,1\}//;p;}' "$0"
+        echo "Full notes on how this works: comments in $(readlink -f "$0")"
+        ;;
     -l) ls -1 "$sockdir" 2>/dev/null ;;
     -k) emacsclient -s "${2:-$(project)}" -e '(kill-emacs)' ;;
     *)
