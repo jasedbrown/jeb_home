@@ -595,6 +595,14 @@
   :custom
   (eglot-events-buffer-size 0)
   (eglot-extend-to-xref t)
+  ;; the default, minus `eglot-mode-line-session' (the project name)
+  (eglot-mode-line-format '(eglot-mode-line-menu
+                            eglot-mode-line-error
+                            eglot-mode-line-pending-requests
+                            eglot-mode-line-progress
+                            eglot-mode-line-action-suggestion))
+  ;; the default, plus a mode-line marker when code actions exist at point
+  (eglot-code-action-indications '(eldoc-hint left-fringe margin mode-line))
   (eglot-ignored-server-capabilities '(:inlayHintProvider))
   (eglot-connect-timeout 120)
   (eglot-sync-connect nil)
