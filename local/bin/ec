@@ -3,7 +3,8 @@
 #
 #   ec [emacsclient args] [files]   open in this project's daemon
 #   ec -l                           list running daemons
-#   ec -k [name]                    stop a daemon (default: this project's)
+#   ec -k [-f] [name]               stop a daemon (default: this project's);
+#                                   refuses if it has unsaved buffers, unless -f
 #   ec -h                           show this help
 #
 # Also used as $EDITOR/$VISUAL, so `git commit` etc. open in the repo's daemon
@@ -89,6 +90,9 @@
 # ---------------------------------------------------------------------------
 # - `C-x C-c` in a client closes that client's frame, not the daemon.
 # - init.el changes need a daemon restart (`ec -k`) to take effect.
+# - `ec -k` stops the daemon with `(kill-emacs)`, which never asks about
+#   unsaved buffers, so ec first checks for modified file buffers and
+#   refuses if there are any. `ec -k -f` skips the check and discards them.
 # - If init.el errors during daemon startup, the daemon usually still comes
 #   up, quietly half-configured. Check ~/.local/state/emacs/<project>.log or
 #   its *Messages* buffer, or run a standalone emacs (`e`, or `emacs -nw -Q`).
@@ -124,7 +128,25 @@ case ${1-} in
         echo "Full notes on how this works: comments in $(readlink -f "$0")"
         ;;
     -l) ls -1 "$sockdir" 2>/dev/null ;;
-    -k) emacsclient -s "${2:-$(project)}" -e '(kill-emacs)' ;;
+    -k)
+        shift
+        force=nil
+        if [[ ${1-} == -f ]]; then force=t; shift; fi
+        name=${1:-$(project)}
+        # one round trip: refuse (as an elisp error, so emacsclient exits
+        # non-zero) if any file buffer is modified, else stop the daemon
+        out=$(emacsclient -s "$name" -e "
+          (let ((dirty (cl-loop for b in (buffer-list)
+                                when (and (buffer-file-name b) (buffer-modified-p b))
+                                collect (buffer-file-name b))))
+            (if (and dirty (not $force))
+                (error \"unsaved buffers: %s\" (mapconcat (function identity) dirty \", \"))
+              (kill-emacs)))" 2>&1) || {
+            echo "ec: not stopping '$name': ${out#\*ERROR\*: }" >&2
+            [[ $out == *"unsaved buffers"* ]] && echo "ec: save or revert them, or use \`ec -k -f $name\`" >&2
+            exit 1
+        }
+        ;;
     *)
         name=$(project "$@")
         if [[ ! -S $sockdir/$name ]]; then
