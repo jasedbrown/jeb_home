@@ -34,6 +34,10 @@
 (setq custom-file (concat user-cache-directory "/emacs/custom.el"))
 (load custom-file 'noerror 'nomessage)
 
+;; project.el's list of known projects (`C-x p p'): machine-local, keep it out
+;; of the repo too
+(setq project-list-file (concat user-cache-directory "/emacs/projects.eld"))
+
 ;; Create the backup directory if it doesn't exist
 (make-directory user-backup-directory t)
 (make-directory user-auto-save-directory t)

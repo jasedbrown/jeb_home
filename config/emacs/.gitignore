@@ -3,8 +3,6 @@ backups/
 eln-cache/
 history
 places
-projectile-bookmarks.eld
-projectile-frecency.eld
 tramp
 transient
 tree-sitter
