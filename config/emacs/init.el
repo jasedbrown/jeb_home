@@ -10,11 +10,6 @@
 (setq user-init-file (or load-file-name (buffer-file-name)))
 (setq user-emacs-directory (file-name-directory user-init-file))
 
-;; save customized variables into a separate file, not init.el
-;; https://www.gnu.org/software/emacs/manual/html_node/emacs/Saving-Customizations.html
-;; (setq custom-file (expand-file-name "custom.el" user-emacs-directory))
-;; (load-file custom-file)
-
 (setopt use-short-answers t)
 (tool-bar-mode 0)
 (menu-bar-mode 0)
@@ -32,6 +27,12 @@
 
 (defvar user-auto-save-directory
   (concat user-cache-directory "/emacs/auto-save"))
+
+;; Keep Customize output (and answers like `!' to "apply local variables?")
+;; out of init.el, which lives in the dotfiles repo. It's machine-local state.
+;; https://www.gnu.org/software/emacs/manual/html_node/emacs/Saving-Customizations.html
+(setq custom-file (concat user-cache-directory "/emacs/custom.el"))
+(load custom-file 'noerror 'nomessage)
 
 ;; Create the backup directory if it doesn't exist
 (make-directory user-backup-directory t)
@@ -60,25 +61,9 @@
 ;; parens matching - automatically pairs braces when you create them
 (electric-pair-mode 1)
 
-;; this function finds the line number for a matching paren, and prints to minibuffer.
-;; chatgpt created this for me
-(defun show-paren-line-number ()
-  "Display the line number of the matching paren."
-  (when (and (bound-and-true-p show-paren-mode)
-             (or (eq (char-after) ?\() (eq (char-after) ?\[) (eq (char-after) ?\{)
-                 (eq (char-before) ?\)) (eq (char-before) ?\]) (eq (char-before) ?\})))
-    (let* ((pos (save-excursion
-                  (condition-case nil
-                      (progn
-                        (forward-list (if (looking-at-p "[[({]") 1 -1))
-                        (point))
-                    (error nil))))
-           (line-number (when pos (line-number-at-pos pos))))
-      (when line-number
-        (message "Matching paren is on line: %d" line-number)))))
-
-;; Hook the function to run when show-paren-mode is active
-(add-hook 'post-command-hook 'show-paren-line-number)
+;; when the matching open paren is scrolled off-screen, show its line in the
+;; echo area (built in since Emacs 29)
+(setopt show-paren-context-when-offscreen t)
 
 ;; don't use global line highlight
 (global-hl-line-mode 0)
@@ -167,8 +152,6 @@
   :straight (:type built-in)
   :defer t)
 
-(use-package hydra)
-
 ;; themes
 ;; currently liking prot's https://github.com/protesilaos/ef-themes
 (use-package ef-themes)
@@ -185,13 +168,6 @@
 
 ;; -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 ;; emacs <-> system copy/paste integration
-
-;; Use system clipboard for all copy/paste
-(setq select-enable-clipboard t
-      select-enable-primary t)
-
-;; Wayland clipboard integration
-(setq x-select-enable-clipboard-manager t)
 
 ;; Terminal Emacs clipboard integration
 (unless (display-graphic-p)
@@ -340,15 +316,6 @@
 (add-to-list 'auto-mode-alist '("\\.cpp\\'" . c++-mode))
 ;; CUDA-related files should just use c++ mode
 (add-to-list 'auto-mode-alist '("\\.cu\\'" . c++-mode))
-;; CMake
-(add-to-list 'auto-mode-alist '("CMakeLists\\.txt\\'" . cmake-mode))
-(add-to-list 'auto-mode-alist '("\\.cmake\\'" . cmake-mode))
-;; Docker
-(add-to-list 'auto-mode-alist '("Dockerfile\\'" . dockerfile-mode))
-;; Protobuf
-(add-to-list 'auto-mode-alist '("\\.proto\\'" . protobuf-mode))
-;; Protobuf
-(add-to-list 'auto-mode-alist '("\\.gnuplot\\'" . gnuplot-mode))
 
 ;; define and then _load_ filter
 (setq ibuffer-saved-filter-groups
@@ -376,10 +343,9 @@
                                 (mode . sh-mode)))
                ("databass" (or
                             (mode . sql-mode)
-                            (mode . "\\.test")
+                            (name . "\\.test")
                             (name . "\\.spec")))
                ("docs" (mode . markdown-mode))
-               ("gnuplot" (mode . markdown-mode))
                ("emacs" (or
                          (name . "\\.el")
                          (name . "^\\*scratch\\*$")
@@ -396,6 +362,12 @@
 (use-package magit
   :commands (magit-status magit-dispatch magit-file-dispatch))
 
+;; `git commit' from the shell opens the message via $EDITOR (`ec'). The hook
+;; that turns that buffer into `git-commit-mode' (C-c C-c, summary-length
+;; highlighting, the spellcheck below) is only installed once git-commit.el is
+;; loaded, and magit itself is deferred -- so load this part up front.
+(require 'git-commit)
+
 ;; (use-package jj-mode
 ;;   :straight (:host github :repo "bolivier/jj-mode.el")
 ;;   :commands (jj-log jj-squash-transient jj-bookmark-transient
@@ -411,48 +383,10 @@
             (add-hook 'before-save-hook #'my/git-commit-spellcheck nil t)))
 
 ;; -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-;; projectile
-
-(use-package projectile
-  :straight t
-  :init
-  (projectile-mode +1)
-  ;; projectile-mode makes itself a project.el backend, but its `project-files'
-  ;; ignores the DIRS argument and always lists the whole repo. eglot asks for
-  ;; the dirs under each crate rust-analyzer registers a file watch for, so in
-  ;; a big workspace every crate expands to every directory, blowing past
-  ;; `eglot-max-file-watches' -- and eglot then drops *all* the watches, so
-  ;; rust-analyzer never hears about files changed outside emacs (git
-  ;; checkout, etc). Leave project.el on its built-in VC backend; projectile's
-  ;; own commands don't use this hook.
-  (remove-hook 'project-find-functions #'project-projectile)
-  :bind (:map projectile-mode-map
-              ("s-p" . projectile-command-map)
-              ("C-c p" . projectile-command-map))
-  :custom
-  ;; courtesy of claude.ai:
-  ;; Configure Projectile for better TRAMP performance
-  (projectile-enable-caching t)  ; Important for TRAMP performance
-  (projectile-file-exists-remote-cache-expire nil)  ; Cache remote file existence
-
-  ;; If you want to exclude some remote operations for better performance
-  (projectile-file-exists-remote-cache-expire nil)
-  (projectile-git-command "git ls-files -zc --exclude-standard")  ; Faster than default
-  (projectile-indexing-method 'alien)  ; Usually faster for git projects
-  ;; keep frecency history (machine-local state) out of the dotfiles repo
-  (projectile-frecency-file (concat user-cache-directory "/emacs/projectile-frecency.eld"))
-)
-
-;; apparently, `deadgrep` is thw newer hotness, but not sure
-;; if it integrates with projectile
-(use-package ripgrep
-  :straight t)
-
-
-;; -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-;; inline errors
-(use-package flycheck
-  :commands (flycheck-mode global-flycheck-mode))
+;; projects: built-in project.el (C-x p ...). Also on projectile's old
+;; prefixes, so `C-c p f' (find file in project) etc. still work.
+(global-set-key (kbd "C-c p") project-prefix-map)
+(global-set-key (kbd "s-p") project-prefix-map)
 
 ;; -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 ;; org-mode and friends
@@ -515,22 +449,12 @@
 
 (use-package yaml-mode
   :straight t
-  :mode (("\\.ya?ml\\'" . yaml-mode)
-         ("\\.yml\\'" . yaml-mode)))
+  :mode ("\\.ya?ml\\'" . yaml-mode))
 
 
 ;; -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-;; java-related settings, originally borrowed from
-;; https://github.com/neppramod/java_emacs/tree/master
-;;
-;; lsp-java (https://github.com/emacs-lsp/lsp-java) is a thin, emacs
-;; client/wrapper around the eclipse jdtls (https://github.com/eclipse-jdtls/eclipse.jdt.ls).
-(use-package java-mode
-  :straight nil
-  :mode ("\\.java\\'" . java-ts-mode)
-  :config
-  ;; Optional: customize tree-sitter features
-  (setq java-ts-mode-indent-offset 4))
+;; java: built-in java-ts-mode, with eglot talking to jdtls (see local/bin/jdtls)
+(add-to-list 'auto-mode-alist '("\\.java\\'" . java-ts-mode))
 
 
 ;; -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -551,9 +475,7 @@
 ;; Sources used by `M-x treesit-install-language-grammar'. Installed grammars
 ;; are loaded locally at mode startup, so these URLs are not touched normally.
 (setq treesit-language-source-alist
-      '((rust       "https://github.com/tree-sitter/tree-sitter-rust")
-        (typescript "https://github.com/tree-sitter/tree-sitter-typescript" "master" "typescript/src")
-        (tsx        "https://github.com/tree-sitter/tree-sitter-typescript" "master" "tsx/src")))
+      '((rust "https://github.com/tree-sitter/tree-sitter-rust")))
 
 
 ;; -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -633,7 +555,6 @@
       :checkOnSave t
       :check (:command "clippy"
               :extraArgs ["--target-dir" "target/rust-analyzer"])
-      :cargo (:buildScripts (:enable t))
       :procMacro (:enable t
                   :attributes (:enable t))
       :diagnostics (:disabled ["unresolved-proc-macro"]
@@ -671,8 +592,6 @@
 (use-package breadcrumb
   :straight t
   :commands (breadcrumb-local-mode breadcrumb-imenu-crumbs breadcrumb-project-crumbs)
-  :init
-  (require 'subr-x)
   :hook (prog-mode . breadcrumb-local-mode))
 
 ;; folding for treesit! https://github.com/emacs-tree-sitter/treesit-fold
@@ -693,14 +612,8 @@
                       :box nil
                       :weight 'bold))
 
-(setq global-treesit-fold-mode t)
 (setq treesit-fold-line-count-show t)
 
-(use-package treesit-fold-indicators
-  :straight (treesit-fold-indicators :type git :host github :repo "emacs-tree-sitter/treesit-fold"))
-(setq global-treesit-fold-indicators-mode 1)
-
-;; Systems and General Purpose
 (add-hook 'c-ts-mode-hook #'treesit-fold-mode)
 (add-hook 'c++-ts-mode-hook #'treesit-fold-mode)
 (add-hook 'java-ts-mode-hook #'treesit-fold-mode)
@@ -743,10 +656,11 @@
   (dape-key-prefix "\C-cd")
   (dape-buffer-window-arrangement 'gud)
   :config
-  ;; The Apple CLT binary exists on this machine, but plain `lldb-dap' is not
-  ;; currently on PATH.
-  (setf (plist-get (alist-get 'lldb-dap dape-configs) 'command)
-        "/Library/Developer/CommandLineTools/usr/bin/lldb-dap"))
+  ;; On macOS, lldb-dap ships with the Apple command line tools but isn't on
+  ;; PATH. Elsewhere (e.g. arch's /usr/bin/lldb-dap) the default works.
+  (when (eq system-type 'darwin)
+    (setf (plist-get (alist-get 'lldb-dap dape-configs) 'command)
+          "/Library/Developer/CommandLineTools/usr/bin/lldb-dap")))
 
 (use-package repeat
   :straight nil
