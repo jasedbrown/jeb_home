@@ -593,7 +593,7 @@
   ;; Only watch inside the project root. (A defvar, not a defcustom.)
   (setq eglot-watch-files-outside-project-root nil)
   :custom
-  (eglot-events-buffer-size 0)
+  (eglot-events-buffer-config '(:size 0 :format full))
   (eglot-extend-to-xref t)
   ;; the default, minus `eglot-mode-line-session' (the project name)
   (eglot-mode-line-format '(eglot-mode-line-menu
