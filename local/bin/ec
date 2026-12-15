@@ -24,39 +24,46 @@
 # HOW THE DAEMON GETS STARTED
 # ---------------------------------------------------------------------------
 # Nothing starts emacs ahead of time (no systemd unit, no `(server-start)` in
-# init.el). It's all done by emacsclient's `-a ''` (--alternate-editor="")
-# flag. When this script runs `emacsclient -nw -s myproj -a '' file.rs`:
+# init.el); `ec` starts each project's daemon on first use. When you run
+# `ec file.rs` in project `myproj`:
 #
-#   1. emacsclient tries to connect to the socket named `myproj`, which lives
-#      at $XDG_RUNTIME_DIR/emacs/myproj (on macOS, with no XDG_RUNTIME_DIR,
-#      at $TMPDIR/emacs$UID/myproj).
+#   1. ec checks for the daemon's socket, $XDG_RUNTIME_DIR/emacs/myproj (on
+#      macOS, with no XDG_RUNTIME_DIR, $TMPDIR/emacs$UID/myproj).
 #
-#   2. If nothing is listening, it falls back to the "alternate editor". An
-#      empty string is special: instead of running some other editor,
-#      emacsclient spawns `emacs --daemon=myproj` itself. The `-s` name is
-#      carried through, which is what makes per-project daemons work.
+#   2. If there's no socket, ec runs `emacs --daemon=myproj`, with its output
+#      sent to ~/.local/state/emacs/myproj.log (overwritten on each start).
+#      The daemon loads early-init.el and init.el as usual (no frame), and
+#      because of `--daemon` it then calls `server-start` automatically, with
+#      `server-name` set to `myproj`. That creates the socket. Only after that
+#      does it detach into the background; `emacs --daemon` waits for that, so
+#      the daemon is ready when it returns. The log captures everything init
+#      prints (PGTK warnings, package chatter, init.el errors), which keeps it
+#      off your terminal.
 #
-#   3. The daemon starts up: it loads early-init.el and init.el as usual (no
-#      frame), and because of `--daemon` it then calls `server-start`
-#      automatically, with `server-name` set to `myproj`. That creates the
-#      socket. Only after that does it detach into the background and tell
-#      the launching process it's ready.
-#
-#   4. emacsclient waits for that ready signal, then connects again. This time
-#      it succeeds, and because of `-nw` the daemon opens a terminal frame on
-#      emacsclient's tty (using its TERM) and visits file.rs.
+#   3. ec then execs `emacsclient -nw -q -s myproj -a '' file.rs`. emacsclient
+#      connects to the socket, and because of `-nw` the daemon opens a
+#      terminal frame on emacsclient's tty (using its TERM) and visits file.rs.
+#      `-q` hides emacsclient's own status messages.
 #
 # So the first `ec` in a project costs one normal init; every later `ec`, from
 # any terminal, attaches immediately -- until `ec -k` or logout.
 #
+# The `-a ''` fallback: if the socket file exists but nothing is listening
+# (the daemon crashed and left it behind), emacsclient falls back to the
+# "alternate editor". An empty string is special: instead of running some
+# other editor, emacsclient spawns `emacs --daemon=myproj` itself (the `-s`
+# name is carried through), waits for its ready signal, and connects again.
+# Same result, except the daemon's startup output goes to the terminal rather
+# than the log.
+#
 # ---------------------------------------------------------------------------
 # THE ENVIRONMENT (the thing that broke the old systemd service)
 # ---------------------------------------------------------------------------
-# The daemon is an ordinary child of that first emacsclient, which is a child
-# of your shell, so it inherits the shell's full environment: PATH,
-# JAVA_HOME, WAYLAND_DISPLAY, SSH_AUTH_SOCK, etc. A systemd-launched daemon
-# instead got systemd's stripped-down environment (missing npm/bin on PATH,
-# possibly missing WAYLAND_DISPLAY if it raced Hyprland at login).
+# The daemon is an ordinary child of `ec`, which is a child of your shell, so
+# it inherits the shell's full environment: PATH, JAVA_HOME, WAYLAND_DISPLAY,
+# SSH_AUTH_SOCK, etc. A systemd-launched daemon instead got systemd's
+# stripped-down environment (missing npm/bin on PATH, possibly missing
+# WAYLAND_DISPLAY if it raced Hyprland at login).
 #
 # Caveat: that environment is frozen at daemon start. emacsclient does send
 # its own environment and cwd with each connection, but subprocesses --
@@ -82,14 +89,15 @@
 # - `C-x C-c` in a client closes that client's frame, not the daemon.
 # - init.el changes need a daemon restart (`ec -k`) to take effect.
 # - If init.el errors during daemon startup, the daemon usually still comes
-#   up, but the error is only visible in its *Messages* buffer. For a clean
-#   look at init problems, run a standalone emacs (`e`, or `emacs -nw -Q`).
+#   up, quietly half-configured. Check ~/.local/state/emacs/<project>.log or
+#   its *Messages* buffer, or run a standalone emacs (`e`, or `emacs -nw -Q`).
 # - Buffers are shared by every client of a daemon: a buffer left modified in
 #   one terminal is visible (and modified) in another.
 set -euo pipefail
 
 sockdir="${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/emacs}"
 sockdir="${sockdir:-${TMPDIR:-/tmp}/emacs$(id -u)}"
+logdir="${XDG_STATE_HOME:-$HOME/.local/state}/emacs"
 
 project() {
     local dir=$PWD a
@@ -111,5 +119,15 @@ project() {
 case ${1-} in
     -l) ls -1 "$sockdir" 2>/dev/null ;;
     -k) emacsclient -s "${2:-$(project)}" -e '(kill-emacs)' ;;
-    *)  exec emacsclient -nw -s "$(project "$@")" -a '' "$@" ;;
+    *)
+        name=$(project "$@")
+        if [[ ! -S $sockdir/$name ]]; then
+            mkdir -p "$logdir"
+            emacs --daemon="$name" >"$logdir/$name.log" 2>&1 || {
+                echo "ec: emacs daemon '$name' failed to start; see $logdir/$name.log" >&2
+                exit 1
+            }
+        fi
+        exec emacsclient -nw -q -s "$name" -a '' "$@"
+        ;;
 esac
