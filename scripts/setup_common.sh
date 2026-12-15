@@ -30,7 +30,7 @@ if [ ! -d "$HOME/.sdkman" ]; then
 
     curl -s "https://get.sdkman.io" | bash
     source "$HOME/.sdkman/bin/sdkman-init.sh"
-    sdk install java 21.0.5-zulu
+    sdk install java 25.0.3-zulu
     sdk install maven
 fi
 

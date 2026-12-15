@@ -16,7 +16,25 @@ case "$(uname -s)" in
         ;;
 esac
 
-java \
+# jdtls itself requires Java 25+, independent of the project's target JDK.
+# Prefer sdkman's current JDK so this works when launched outside a shell (e.g. emacs).
+SDKMAN_JAVA="${SDKMAN_DIR:-$HOME/.sdkman}/candidates/java/current/bin/java"
+if [[ -z "${JDTLS_JAVA:-}" ]]; then
+    if [[ -x "$SDKMAN_JAVA" ]]; then
+        JDTLS_JAVA="$SDKMAN_JAVA"
+    else
+        JDTLS_JAVA="java"
+    fi
+fi
+
+JAVA_MAJOR="$("$JDTLS_JAVA" -XshowSettings:properties -version 2>&1 \
+    | awk -F' = ' '/java.specification.version/ {print $2}')"
+if (( ${JAVA_MAJOR:-0} < 25 )); then
+    echo "jdtls requires Java 25+, but $JDTLS_JAVA is Java ${JAVA_MAJOR:-unknown}; set JDTLS_JAVA" >&2
+    exit 1
+fi
+
+"$JDTLS_JAVA" \
     -Declipse.application=org.eclipse.jdt.ls.core.id1 \
     -Dosgi.bundles.defaultStartLevel=4 \
     -Declipse.product=org.eclipse.jdt.ls.core.product \
