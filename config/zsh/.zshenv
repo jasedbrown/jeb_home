@@ -21,7 +21,8 @@ export SRC_HOME="${SRC_HOME:-/opt/dev}"
 # standard directory for my dotfiles repo
 export DOTFILES_HOME="$HOME/jeb_home"
 
-export EDITOR="emacs -nw"
+export EDITOR=ec
+export VISUAL=ec
 
 # only explicitly set up the ssh-agent socket if we're on arch
 if [ -f /etc/arch-release ]; then

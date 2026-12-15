@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# ec: open files in a per-project emacs daemon, starting it on first use.
+#
+#   ec [emacsclient args] [files]   open in this project's daemon
+#   ec -l                           list running daemons
+#   ec -k [name]                    stop a daemon (default: this project's)
+#
+# Also used as $EDITOR/$VISUAL, so `git commit` etc. open in the repo's daemon
+# (finish the buffer with `C-x #`).
+#
+# ---------------------------------------------------------------------------
+# WHY
+# ---------------------------------------------------------------------------
+# The expensive part of opening a large project isn't emacs' own init, it's
+# eglot spinning up a language server (jdtls, rust-analyzer, ...) and having
+# it index the project. A long-lived emacs keeps those servers warm, so every
+# subsequent open -- from any terminal -- is instant.
+#
+# One daemon per project (rather than one global daemon) means a stalled or
+# crashed language server only takes down that project's session, and each
+# project can be restarted independently with `ec -k`.
+#
+# ---------------------------------------------------------------------------
+# HOW THE DAEMON GETS STARTED
+# ---------------------------------------------------------------------------
+# Nothing starts emacs ahead of time (no systemd unit, no `(server-start)` in
+# init.el). It's all done by emacsclient's `-a ''` (--alternate-editor="")
+# flag. When this script runs `emacsclient -nw -s myproj -a '' file.rs`:
+#
+#   1. emacsclient tries to connect to the socket named `myproj`, which lives
+#      at $XDG_RUNTIME_DIR/emacs/myproj (on macOS, with no XDG_RUNTIME_DIR,
+#      at $TMPDIR/emacs$UID/myproj).
+#
+#   2. If nothing is listening, it falls back to the "alternate editor". An
+#      empty string is special: instead of running some other editor,
+#      emacsclient spawns `emacs --daemon=myproj` itself. The `-s` name is
+#      carried through, which is what makes per-project daemons work.
+#
+#   3. The daemon starts up: it loads early-init.el and init.el as usual (no
+#      frame), and because of `--daemon` it then calls `server-start`
+#      automatically, with `server-name` set to `myproj`. That creates the
+#      socket. Only after that does it detach into the background and tell
+#      the launching process it's ready.
+#
+#   4. emacsclient waits for that ready signal, then connects again. This time
+#      it succeeds, and because of `-nw` the daemon opens a terminal frame on
+#      emacsclient's tty (using its TERM) and visits file.rs.
+#
+# So the first `ec` in a project costs one normal init; every later `ec`, from
+# any terminal, attaches immediately -- until `ec -k` or logout.
+#
+# ---------------------------------------------------------------------------
+# THE ENVIRONMENT (the thing that broke the old systemd service)
+# ---------------------------------------------------------------------------
+# The daemon is an ordinary child of that first emacsclient, which is a child
+# of your shell, so it inherits the shell's full environment: PATH,
+# JAVA_HOME, WAYLAND_DISPLAY, SSH_AUTH_SOCK, etc. A systemd-launched daemon
+# instead got systemd's stripped-down environment (missing npm/bin on PATH,
+# possibly missing WAYLAND_DISPLAY if it raced Hyprland at login).
+#
+# Caveat: that environment is frozen at daemon start. emacsclient does send
+# its own environment and cwd with each connection, but subprocesses --
+# language servers, `compile`, wl-copy -- use the daemon's original
+# environment. If something changes (e.g. `sdk use java ...`), restart that
+# project's daemon: `ec -k`.
+#
+# ---------------------------------------------------------------------------
+# HOW THE PROJECT (DAEMON NAME) IS CHOSEN
+# ---------------------------------------------------------------------------
+# The basename of the git root of the first file argument, or of the cwd if
+# no file is given. Outside a git repo the name is "default". Files under a
+# .git/ directory (COMMIT_EDITMSG, git-rebase-todo, ...) use the cwd instead,
+# since git runs the editor from the worktree root and rev-parse
+# --show-toplevel doesn't work from inside .git/.
+#
+# Two checkouts with the same directory name will share a daemon. Git
+# worktrees usually have distinct directory names, so they get their own.
+#
+# ---------------------------------------------------------------------------
+# GOTCHAS
+# ---------------------------------------------------------------------------
+# - `C-x C-c` in a client closes that client's frame, not the daemon.
+# - init.el changes need a daemon restart (`ec -k`) to take effect.
+# - If init.el errors during daemon startup, the daemon usually still comes
+#   up, but the error is only visible in its *Messages* buffer. For a clean
+#   look at init problems, run a standalone emacs (`e`, or `emacs -nw -Q`).
+# - Buffers are shared by every client of a daemon: a buffer left modified in
+#   one terminal is visible (and modified) in another.
+set -euo pipefail
+
+sockdir="${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/emacs}"
+sockdir="${sockdir:-${TMPDIR:-/tmp}/emacs$(id -u)}"
+
+project() {
+    local dir=$PWD a
+    for a in "$@"; do
+        case $a in -*|+*) continue ;; esac
+        # git hands us .git/COMMIT_EDITMSG with cwd at the worktree root
+        [[ $a == */.git/* || $a == .git/* ]] && break
+        if [[ -d $a ]]; then dir=$a; else dir=$(dirname -- "$a"); fi
+        break
+    done
+    local root
+    if root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null); then
+        basename -- "$root"
+    else
+        echo default
+    fi
+}
+
+case ${1-} in
+    -l) ls -1 "$sockdir" 2>/dev/null ;;
+    -k) emacsclient -s "${2:-$(project)}" -e '(kill-emacs)' ;;
+    *)  exec emacsclient -nw -s "$(project "$@")" -a '' "$@" ;;
+esac

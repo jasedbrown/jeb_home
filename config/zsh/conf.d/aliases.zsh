@@ -27,7 +27,6 @@ alias ff='firefox'
 # emacs magick.
 alias emacs="emacs -nw"
 alias e='emacs -nw'
-alias ec='emacsclient -nw'
 
 # handy terminal "reset", without executing `reset`
 # this will: Clear scrollback buffer, Move cursor to home position, Clear visible screen

@@ -59,7 +59,8 @@ Install Homebrew first, then run:
 
 The macOS package list lives in `macos/Brewfile`. Emacs uses the prebuilt
 `emacs-plus-app` cask for native compilation support, even though I still run
-it from the terminal via `emacs -nw` or `emacsclient -nw`.
+it from the terminal via `emacs -nw` or `ec` (`local/bin/ec`, a per-project
+emacsclient daemon wrapper).
 
 ## random notes/links
 useful stuff

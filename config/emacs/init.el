@@ -104,6 +104,14 @@
                "  "
                mode-line-misc-info))
 
+;; When running as a per-project daemon (see `ec' in local/bin), show the
+;; daemon's name in the mode line and skip the "type C-x #" client message.
+(let ((name (daemonp)))
+  (when name
+    (setq server-client-instructions nil)
+    (when (stringp name)
+      (add-to-list 'global-mode-string (format " [%s]" name) t))))
+
 ;; Increase the amount of data which Emacs reads from the process
 (setq read-process-output-max (* 1024 1024))
 
