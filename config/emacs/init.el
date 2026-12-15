@@ -588,6 +588,10 @@
                '((java-mode java-ts-mode) . ("jdtls")))
   (add-to-list 'eglot-server-programs
                '(quint-mode . ("quint-language-server" "--stdio")))
+  ;; jdtls asks to watch dirs outside the project (e.g. ~/.gradle/caches),
+  ;; which blows past `eglot-max-file-watches' and drops all watches.
+  ;; Only watch inside the project root. (A defvar, not a defcustom.)
+  (setq eglot-watch-files-outside-project-root nil)
   :custom
   (eglot-events-buffer-size 0)
   (eglot-extend-to-xref t)
