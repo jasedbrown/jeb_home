@@ -280,10 +280,14 @@
         ("M-<" . corfu-first)
         ("M->" . corfu-last)))
 
-;; Yasnippet: snippet expansion
+;; Yasnippet: not used directly, but eglot uses it as its snippet engine.
+;; When it's installed, eglot tells language servers it supports snippet
+;; completions (function args as tab stops, rust-analyzer postfix `.match',
+;; `.if', etc.), and turns on `yas-minor-mode' itself in the buffers that
+;; need it. So no `yas-global-mode'; just make sure it's installed (its
+;; autoloads are all eglot needs).
 (use-package yasnippet
-  :config
-  (yas-global-mode))
+  :defer t)
 
 ;; Cape: add extra completion sources on top of eglot
 (use-package cape
@@ -292,13 +296,12 @@
   (add-to-list 'completion-at-point-functions #'cape-dabbrev) ;; words in buffer
   (add-to-list 'completion-at-point-functions #'cape-file))   ;; filenames
 
-;; Completion function: snippets > completion > indent
+;; Completion function: completion > indent
 (defun tab-indent-or-complete ()
-  "Try yasnippet, then completion, else indent."
+  "Try completion, else indent."
   (interactive)
   (cond
    ((minibufferp) (minibuffer-complete))
-   ((yas-expand))
    ((completion-at-point))
    (t (indent-for-tab-command))))
 
