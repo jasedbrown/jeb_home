@@ -414,6 +414,15 @@
   :straight t
   :init
   (projectile-mode +1)
+  ;; projectile-mode makes itself a project.el backend, but its `project-files'
+  ;; ignores the DIRS argument and always lists the whole repo. eglot asks for
+  ;; the dirs under each crate rust-analyzer registers a file watch for, so in
+  ;; a big workspace every crate expands to every directory, blowing past
+  ;; `eglot-max-file-watches' -- and eglot then drops *all* the watches, so
+  ;; rust-analyzer never hears about files changed outside emacs (git
+  ;; checkout, etc). Leave project.el on its built-in VC backend; projectile's
+  ;; own commands don't use this hook.
+  (remove-hook 'project-find-functions #'project-projectile)
   :bind (:map projectile-mode-map
               ("s-p" . projectile-command-map)
               ("C-c p" . projectile-command-map))
