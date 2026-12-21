@@ -12,6 +12,8 @@ brew "cmake"
 brew "pkg-config"
 brew "sccache"
 brew "cargo-binstall"
+brew "maven"
+brew "openjdk@25"
 
 # linux <> macos tomfoolery
 cask "nikitabobko/tap/aerospace"

@@ -51,9 +51,11 @@ cmake
 feh
 gcc
 gdb
+maven
 ninja-build
 nodejs
 npm
+openjdk-25-jdk
 pgformatter
 python3
 vim

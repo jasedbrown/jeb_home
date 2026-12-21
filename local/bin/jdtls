@@ -15,15 +15,29 @@ case "$(uname -s)" in
         exit 1
         ;;
 esac
+case "$(uname -m)" in
+    arm64|aarch64)
+        JDTLS_CONFIG="${JDTLS_CONFIG}_arm"
+        ;;
+esac
 
 # jdtls itself requires Java 25+, independent of the project's target JDK.
-# Prefer sdkman's current JDK so this works when launched outside a shell (e.g. emacs).
-SDKMAN_JAVA="${SDKMAN_DIR:-$HOME/.sdkman}/candidates/java/current/bin/java"
+# Look for an installed JDK 25 directly, so jdtls still works when the
+# system default java is older (e.g. one pinned by another app).
 if [[ -z "${JDTLS_JAVA:-}" ]]; then
-    if [[ -x "$SDKMAN_JAVA" ]]; then
-        JDTLS_JAVA="$SDKMAN_JAVA"
+    JDTLS_JAVA="java"
+    if [[ "$(uname -s)" == Darwin ]]; then
+        if JDK_HOME="$(/usr/libexec/java_home -v 25+ 2>/dev/null)"; then
+            JDTLS_JAVA="$JDK_HOME/bin/java"
+        fi
     else
-        JDTLS_JAVA="java"
+        # arch: java-25-openjdk, ubuntu: java-25-openjdk-amd64
+        for candidate in /usr/lib/jvm/java-25-openjdk*/bin/java; do
+            if [[ -x "$candidate" ]]; then
+                JDTLS_JAVA="$candidate"
+                break
+            fi
+        done
     fi
 fi
 

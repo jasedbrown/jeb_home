@@ -29,19 +29,6 @@ if [ -r "$HOME/.cargo/env" ]; then
     source "$HOME/.cargo/env"
 fi
 
-# sdkman (for java jdk management) - lazy loaded
-export SDKMAN_DIR="$HOME/.sdkman"
-function sdk() {
-    unfunction sdk java javac gradle mvn
-    [[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh"
-    sdk "$@"
-}
-function java javac gradle mvn() {
-    unfunction sdk java javac gradle mvn
-    [[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh"
-    command "$0" "$@"
-}
-
 # python: uv installs tools (and python versions) into ~/.local/bin, which .zprofile
 # already puts on PATH, so there's nothing to set up here.
 

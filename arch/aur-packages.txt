@@ -1,6 +1,8 @@
 # Applications
 1password
 pandoc-bin
+# Portfolio Performance; pulls in jdk21-openjdk, which it runs via archlinux-java-run
+portfolio
 spotify
 slack-desktop
 zoom

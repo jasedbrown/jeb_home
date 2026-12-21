@@ -56,9 +56,11 @@ cmake
 gcc
 gdb
 git-delta
+jdk25-openjdk
 lldb
 llvm
 mariadb-clients
+maven
 mold
 ninja
 pgformatter

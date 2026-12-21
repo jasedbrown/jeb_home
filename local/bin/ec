@@ -70,7 +70,7 @@
 # Caveat: that environment is frozen at daemon start. emacsclient does send
 # its own environment and cwd with each connection, but subprocesses --
 # language servers, `compile`, wl-copy -- use the daemon's original
-# environment. If something changes (e.g. `sdk use java ...`), restart that
+# environment. If something changes (e.g. `archlinux-java set ...`), restart that
 # project's daemon: `ec -k`.
 #
 # ---------------------------------------------------------------------------

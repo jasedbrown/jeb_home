@@ -38,6 +38,16 @@ fi
 echo "Installing macOS packages from $BREWFILE..."
 brew bundle --file "$BREWFILE"
 
+# openjdk@25 is keg-only; link it where /usr/libexec/java_home (and so
+# /usr/bin/java and the jdtls wrapper) can find it.
+JDK_LINK=/Library/Java/JavaVirtualMachines/openjdk-25.jdk
+if [ ! -e "$JDK_LINK" ]; then
+    echo "Linking openjdk@25 into /Library/Java/JavaVirtualMachines..."
+    sudo ln -sfn "$(brew --prefix)/opt/openjdk@25/libexec/openjdk.jdk" "$JDK_LINK"
+fi
+
+"$DOTFILES_HOME/scripts/setup_jdtls.sh"
+
 "$DOTFILES_HOME/npm/install.sh"
 
 if ! uv tool list 2>/dev/null | grep -q "python-lsp-server"; then
